@@ -4,6 +4,7 @@ from sklearn.model_selection import train_test_split, GridSearchCV
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score
 from urllib.parse import urlparse
+import joblib # <-- IMPORT JOBLIB
 
 # --- 1. Feature Extraction Functions ---
 # (No changes in this section)
@@ -91,69 +92,60 @@ y = df[label_column]
 
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
 
-# --- NEW: Hyperparameter Tuning with GridSearchCV ---
-
-# Define the settings (parameter grid) to test
+# --- Hyperparameter Tuning with GridSearchCV ---
 param_grid = {
     'n_estimators': [100, 200],      # Number of trees
     'max_depth': [10, 20, None],     # Maximum depth of the trees
     'min_samples_split': [2, 5]      # Minimum samples required to split a node
 }
 
-# Create a GridSearchCV object. cv=3 means 3-fold cross-validation.
-# n_jobs=-1 uses all available CPU cores to speed up the process.
 grid_search = GridSearchCV(estimator=RandomForestClassifier(random_state=42),
                            param_grid=param_grid,
                            cv=3,
                            n_jobs=-1,
-                           verbose=2) # Verbose=2 shows progress
+                           verbose=2)
 
 print("Starting hyperparameter tuning...")
 grid_search.fit(X_train, y_train)
 
-# Get the best model found by the grid search
 best_model = grid_search.best_estimator_
 
 print("\nBest parameters found:")
 print(grid_search.best_params_)
 print("-" * 30)
 
-
 # --- 5. Model Evaluation ---
-# Evaluate the BEST model on the test set
 y_pred = best_model.predict(X_test)
 acc = accuracy_score(y_test, y_pred)
 print(f"Tuned Model Accuracy: {acc * 100:.2f}%")
 print("-" * 30)
 
+# --- NEW: 6. Save the Trained Model ---
+print("Saving the best model to 'phishing_model.joblib'...")
+joblib.dump(best_model, 'phishing_model.joblib')
+print("Model saved successfully!")
+print("-" * 30)
 
-# --- 6. Prediction on a New URL --- 🛡️
-def predict_url(url, model):
-    """Extracts features from a new URL and predicts if it's phishing using the provided model."""
+# --- 7. Prediction on a New URL (for testing) ---
+def predict_url_test(url, model):
     url_features = {
-        'has_ip': [has_ip_address(url)],
-        'long_url': [url_length(url)],
-        'dot_count': [count_dots(url)],
-        'has_at': [has_at_symbol(url)],
-        'has_redirect': [has_double_slash(url)],
-        'subdomain_count': [count_subdomains(url)],
-        'has_sensitive': [has_sensitive_words(url)],
-        'is_shortened': [uses_shortening_service(url)],
+        'has_ip': [has_ip_address(url)], 'long_url': [url_length(url)],
+        'dot_count': [count_dots(url)], 'has_at': [has_at_symbol(url)],
+        'has_redirect': [has_double_slash(url)], 'subdomain_count': [count_subdomains(url)],
+        'has_sensitive': [has_sensitive_words(url)], 'is_shortened': [uses_shortening_service(url)],
         'digit_ratio': [digit_letter_ratio(url)]
     }
-    
     features_df = pd.DataFrame.from_dict(url_features)
-    features_df = features_df[features]
+    features_df = features_df[features] # Ensure column order is the same
     
     prediction = model.predict(features_df)
     
     if prediction[0] == 1 or prediction[0] == 'bad':
-        print(f"The URL '{url}' is likely PHISHING! 🎣")
+        print(f"TEST: The URL '{url}' is likely PHISHING! 🎣")
     else:
-        print(f"The URL '{url}' seems LEGITIMATE. ✅")
+        print(f"TEST: The URL '{url}' seems LEGITIMATE. ✅")
 
 # Test with new URLs using the best model
-predict_url("https://www.myuniversity.edu/portal", best_model)
-predict_url("http://bankofamerica.com.security-alert.net/login.html", best_model)
-predict_url("https://t.co/scamlink123", best_model)
+predict_url_test("https://www.myuniversity.edu/portal", best_model)
+predict_url_test("http://bankofamerica.com.security-alert.net/login.html", best_model)
 
